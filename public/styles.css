@@ -56,7 +56,8 @@ body {
 }
 
 button,
-input {
+input,
+textarea {
   font: inherit;
   color: inherit;
 }
@@ -571,25 +572,17 @@ button {
   cursor: pointer;
 }
 
-.track-card:hover {
-  background: var(--bg-card-hover);
-  border-color: var(--border-medium);
-}
-
-.track-card.selected {
-  border-color: rgba(255, 255, 255, 0.22);
-}
-
-.track-card.now-playing {
-  background: linear-gradient(90deg, rgba(255, 71, 105, 0.09) 0%, var(--bg-card) 42%);
-  border-color: var(--accent-border);
-  box-shadow: 0 0 0 1px rgba(255, 71, 105, 0.18), 0 8px 26px rgba(0, 0, 0, 0.28);
-}
-
 .track-card.up-next {
   background: rgba(25, 24, 33, 0.7);
   border-style: dashed;
   border-color: rgba(255, 255, 255, 0.15);
+}
+
+.track-card.selected {
+  background: linear-gradient(90deg, rgba(255, 71, 105, 0.09) 0%, var(--bg-card) 42%);
+  border-style: solid;
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 1px rgba(255, 71, 105, 0.18), 0 8px 26px rgba(0, 0, 0, 0.28);
 }
 
 .track-card.generating-card {
@@ -614,11 +607,23 @@ button {
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
   position: relative;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.track-card:not(.generating-card) .track-badge-box:hover {
+  background: var(--bg-card-hover);
+  border-color: var(--accent-border);
 }
 
 .track-card.now-playing .track-badge-box {
   background: rgba(255, 71, 105, 0.14);
   border-color: rgba(255, 71, 105, 0.35);
+}
+
+.track-card.now-playing .track-badge-box:hover {
+  background: rgba(255, 71, 105, 0.22);
+  border-color: var(--accent);
 }
 
 .track-badge-box .hover-play-icon {
@@ -628,11 +633,16 @@ button {
   color: var(--text-primary);
 }
 
-.track-card:not(.now-playing):hover .track-badge-box .duration-text {
+.track-card.now-playing .track-badge-box .hover-play-icon {
+  color: var(--accent);
+}
+
+.track-badge-box:hover .duration-text,
+.track-badge-box:hover .eq-bars {
   display: none;
 }
 
-.track-card:not(.now-playing):hover .track-badge-box .hover-play-icon {
+.track-badge-box:hover .hover-play-icon {
   display: block;
 }
 
@@ -1437,6 +1447,12 @@ body.resizing-drawer {
   color: var(--red);
 }
 
+.crossfade-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
 .volume-control {
   display: flex;
   align-items: center;
@@ -1515,12 +1531,78 @@ body.resizing-drawer {
   font-size: 13px;
 }
 
+.modal-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 0 26px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.modal-tab {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-secondary);
+  border-radius: 9px;
+  padding: 7px 14px;
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: all 0.14s ease;
+}
+
+.modal-tab:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.modal-tab.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--text-primary);
+}
+
 .modal-body {
-  padding: 8px 26px 24px;
+  padding: 16px 26px 24px;
   display: flex;
   flex-direction: column;
   gap: 16px;
   overflow-y: auto;
+}
+
+.modal-tab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.seeds-textarea {
+  width: 100%;
+  min-height: 250px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: 9px;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-primary);
+  outline: none;
+  resize: vertical;
+  transition: border-color 0.14s ease, opacity 0.15s ease;
+}
+
+.seeds-textarea:focus {
+  border-color: var(--accent-border);
+}
+
+.field.dimmed {
+  opacity: 0.5;
 }
 
 .config-hint {

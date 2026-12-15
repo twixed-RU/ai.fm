@@ -2,7 +2,7 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { Store, resolveDataDir } from "./lib/store.js";
+import { Store, resolveDataDir, DEFAULT_LYRIC_SEEDS } from "./lib/store.js";
 import { RadioEngine } from "./lib/radioEngine.js";
 import { testPromptGenerator } from "./lib/promptGenerator.js";
 import { testAcestep } from "./lib/acestepClient.js";
@@ -291,6 +291,7 @@ async function handleApi(req, res, url) {
     sendJson(res, 200, {
       ...engine.getSnapshot(),
       activeServer: { host: HOST, port: activePort, dataDir: DATA_DIR },
+      defaultLyricSeeds: DEFAULT_LYRIC_SEEDS,
     });
     return;
   }
@@ -332,6 +333,15 @@ async function handleApi(req, res, url) {
     }
 
     sendJson(res, 400, { ok: false, message: "Invalid test target. Expected 'promptGenerator' or 'acestep'." });
+    return;
+  }
+
+  // Update player preferences (e.g. crossfade toggle)
+  if (method === "POST" && pathname === "/api/player") {
+    const body = await readJsonBody(req);
+    const config = store.updatePlayer(body);
+    engine.broadcast();
+    sendJson(res, 200, { ok: true, config });
     return;
   }
 

@@ -4,6 +4,7 @@ const state = {
   config: null,
   radio: null,
   activeServer: null,
+  defaultLyricSeeds: [],
   tracks: [],
   filter: "all", // 'all' | 'liked'
   selectedTrackId: null,
@@ -65,9 +66,11 @@ const els = {
   seekSlider: $("seekSlider"),
   playerLikeBtn: $("playerLikeBtn"),
   playerDislikeBtn: $("playerDislikeBtn"),
+  crossfadeBtn: $("crossfadeBtn"),
   muteBtn: $("muteBtn"),
   volumeSlider: $("volumeSlider"),
   settingsModal: $("settingsModal"),
+  settingsTabs: $("settingsTabs"),
   settingsForm: $("settingsForm"),
   closeSettingsBtn: $("closeSettingsBtn"),
   cancelSettingsBtn: $("cancelSettingsBtn"),
@@ -87,6 +90,11 @@ const els = {
   serverPort: $("serverPort"),
   activeServerHint: $("activeServerHint"),
   configPathNote: $("configPathNote"),
+  lyricSeedsEnabled: $("lyricSeedsEnabled"),
+  lyricSeedsField: $("lyricSeedsField"),
+  lyricSeedsInput: $("lyricSeedsInput"),
+  lyricSeedsCount: $("lyricSeedsCount"),
+  resetSeedsBtn: $("resetSeedsBtn"),
   toastContainer: $("toastContainer"),
 };
 
@@ -159,6 +167,10 @@ function activeDeck() {
 function setSliderFill(input, ratio) {
   const pct = Math.max(0, Math.min(100, ratio * 100));
   input.style.setProperty("--progress", `${pct}%`);
+}
+
+function isCrossfadeEnabled() {
+  return state.config?.player?.crossfade !== false;
 }
 
 function effectiveVolume() {
@@ -287,9 +299,10 @@ function bindDeckEvents(deck, idx) {
       }
     }
 
-    // Trigger smooth crossfade ~2.6s before end if next track is already buffered!
+    // Trigger smooth crossfade ~2.6s before end if crossfade is enabled and next track is buffered
     const currentTrackId = state.radio?.currentTrackId;
     if (
+      isCrossfadeEnabled() &&
       state.isPlaying &&
       !state.isAdvancing &&
       !crossfading &&
@@ -369,13 +382,17 @@ async function startOrTogglePlayback() {
 
 async function advanceTrack({ crossfade = false } = {}) {
   if (state.isAdvancing) return;
+  const prevCurrentId = state.radio?.currentTrackId;
+  const wasFollowingLive = !state.selectedTrackId || state.selectedTrackId === prevCurrentId;
   state.isAdvancing = true;
   renderPlayer();
   try {
     const res = await api("/api/radio/next", { method: "POST" });
     applySnapshot(res.state);
     if (res.track) {
-      state.selectedTrackId = res.track.id;
+      if (!crossfade || wasFollowingLive) {
+        state.selectedTrackId = res.track.id;
+      }
       loadAndPlayTrack(res.track, { crossfade });
     }
   } catch (err) {
@@ -517,6 +534,9 @@ async function deleteTrack(trackId) {
       state.activeTrackIdLoaded = null;
     }
     const res = await api(`/api/tracks/${encodeURIComponent(trackId)}`, { method: "DELETE" });
+    if (state.selectedTrackId === trackId) {
+      state.selectedTrackId = res.state?.radio?.currentTrackId || null;
+    }
     applySnapshot(res.state);
     showToast(`Deleted "${track.title}"`);
   } catch (err) {
@@ -560,7 +580,17 @@ function renderTrackCard(track, { isNowPlaying = false, isUpNext = false } = {})
   if (isSelected) classes.push("selected");
 
   const badgeInner = isNowPlaying
-    ? `<div class="eq-bars ${state.isPlaying ? "playing" : ""}"><span></span><span></span><span></span></div>`
+    ? `<div class="eq-bars ${state.isPlaying ? "playing" : ""}"><span></span><span></span><span></span></div>
+       ${
+         state.isPlaying
+           ? `<svg class="hover-play-icon" viewBox="0 0 20 20" fill="currentColor">
+                <rect x="5.5" y="4.5" width="3.2" height="11" rx="1"/>
+                <rect x="11.3" y="4.5" width="3.2" height="11" rx="1"/>
+              </svg>`
+           : `<svg class="hover-play-icon" viewBox="0 0 20 20" fill="currentColor">
+                <path d="M6.4 4.5a1 1 0 0 1 1.5-.86l8.4 5.5a1 1 0 0 1 0 1.72l-8.4 5.5A1 1 0 0 1 6.4 15.5v-11z"/>
+              </svg>`
+       }`
     : `<span class="duration-text">${formatTime(track.duration)}</span>
        <svg class="hover-play-icon" viewBox="0 0 20 20" fill="currentColor">
          <path d="M6.4 4.5a1 1 0 0 1 1.5-.86l8.4 5.5a1 1 0 0 1 0 1.72l-8.4 5.5A1 1 0 0 1 6.4 15.5v-11z"/>
@@ -744,17 +774,20 @@ function renderStream() {
     `;
   }
 
-  // 2. LIVE STREAM (most recent generated track stays pinned here; never swaps with older tracks)
+  // 2. LIVE STREAM — only show the latest track under "NOW PLAYING & LIVE STREAM" while it is the active track;
+  // if an older track is playing, the latest track naturally falls into the chronological recents group without swapping positions.
   const liveHead = playedTracks[0] || null;
-  let historyTracks = playedTracks.slice(1);
+  const isLiveHeadPlaying = Boolean(liveHead && liveHead.id === currentId);
+  let historyTracks = playedTracks;
 
   if (state.filter === "all") {
-    if (liveHead) {
+    if (isLiveHeadPlaying) {
+      historyTracks = playedTracks.slice(1);
       html += `
         <section class="stream-section">
           <span class="section-label">NOW PLAYING &amp; LIVE STREAM</span>
           <div class="track-list">
-            ${renderTrackCard(liveHead, { isNowPlaying: liveHead.id === currentId })}
+            ${renderTrackCard(liveHead, { isNowPlaying: true })}
           </div>
         </section>
       `;
@@ -942,6 +975,11 @@ function renderPlayer() {
     setSliderFill(els.seekSlider, 0);
   }
 
+  const crossfadeOn = isCrossfadeEnabled();
+  els.crossfadeBtn.classList.toggle("active", crossfadeOn);
+  els.crossfadeBtn.setAttribute("aria-pressed", String(crossfadeOn));
+  els.crossfadeBtn.title = crossfadeOn ? "Crossfade: ON (click to disable)" : "Crossfade: OFF (click to enable)";
+
   els.volumeSlider.value = String(state.muted ? 0 : state.volume);
   setSliderFill(els.volumeSlider, state.muted ? 0 : state.volume);
   els.muteBtn.classList.toggle("muted", state.muted || state.volume === 0);
@@ -960,6 +998,7 @@ function applySnapshot(snapshot) {
   if (snapshot.config) state.config = snapshot.config;
   if (snapshot.radio) state.radio = snapshot.radio;
   if (snapshot.activeServer) state.activeServer = snapshot.activeServer;
+  if (Array.isArray(snapshot.defaultLyricSeeds)) state.defaultLyricSeeds = snapshot.defaultLyricSeeds;
   if (Array.isArray(snapshot.tracks)) state.tracks = snapshot.tracks;
 
   if (!state.selectedTrackId || !getTrackById(state.selectedTrackId)) {
@@ -1000,10 +1039,36 @@ function setSelectedThinkingLevel(level) {
   });
 }
 
+function parseSeedsText(text) {
+  return String(text || "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+function updateSeedsUiState() {
+  const enabled = els.lyricSeedsEnabled.checked;
+  els.lyricSeedsField.classList.toggle("dimmed", !enabled);
+  const count = parseSeedsText(els.lyricSeedsInput.value).length;
+  els.lyricSeedsCount.textContent = `${count} ${count === 1 ? "seed" : "seeds"}`;
+}
+
+function setActiveSettingsTab(tabName) {
+  els.settingsTabs?.querySelectorAll(".modal-tab").forEach((btn) => {
+    const active = btn.dataset.settingsTab === tabName;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-selected", String(active));
+  });
+  els.settingsForm?.querySelectorAll(".modal-tab-panel").forEach((panel) => {
+    panel.classList.toggle("hidden", panel.dataset.tabPanel !== tabName);
+  });
+}
+
 function openSettingsModal() {
   const pg = state.config?.promptGenerator || {};
   const ace = state.config?.acestep || {};
   const srv = state.config?.server || {};
+  const ls = state.config?.lyricSeeds || {};
 
   els.pgEndpoint.value = pg.endpointUrl || "";
   els.pgApiKey.value = pg.apiKey || "";
@@ -1025,6 +1090,11 @@ function openSettingsModal() {
     els.configPathNote.textContent = `${state.activeServer.dataDir}${sep}config.json`;
   }
 
+  els.lyricSeedsEnabled.checked = ls.enabled !== false;
+  els.lyricSeedsInput.value = Array.isArray(ls.seeds) ? ls.seeds.join("\n") : "";
+  updateSeedsUiState();
+
+  setActiveSettingsTab("models");
   els.pgTestResult.classList.add("hidden");
   els.aceTestResult.classList.add("hidden");
   els.settingsModal.classList.remove("hidden");
@@ -1145,24 +1215,21 @@ els.streamContent.addEventListener("click", (e) => {
     rateTrack(trackId, "disliked");
     return;
   }
-  if (action === "play-toggle" && trackId === state.radio?.currentTrackId) {
+  if (action === "play-toggle") {
     e.stopPropagation();
-    startOrTogglePlayback();
+    state.selectedTrackId = trackId;
+    if (trackId === state.radio?.currentTrackId) {
+      startOrTogglePlayback();
+    } else {
+      playSpecificTrack(trackId);
+    }
     return;
   }
 
-  // Clicking the track row selects it and plays it if not already playing
+  // Clicking anywhere else on the track row only selects/highlights it to inspect in Song Info
   state.selectedTrackId = trackId;
-  if (trackId === state.radio?.currentTrackId) {
-    if (!state.isPlaying) {
-      startOrTogglePlayback();
-    } else {
-      renderStream();
-      renderInfoDrawer();
-    }
-  } else {
-    playSpecificTrack(trackId);
-  }
+  renderStream();
+  renderInfoDrawer();
 });
 
 els.playPauseBtn.addEventListener("click", startOrTogglePlayback);
@@ -1174,6 +1241,24 @@ els.playerLikeBtn.addEventListener("click", () => {
 });
 els.playerDislikeBtn.addEventListener("click", () => {
   if (state.radio?.currentTrackId) rateTrack(state.radio.currentTrackId, "disliked");
+});
+
+els.crossfadeBtn.addEventListener("click", async () => {
+  const nextVal = !isCrossfadeEnabled();
+  if (!nextVal && crossfading) {
+    cancelCrossfade();
+  }
+  try {
+    const res = await api("/api/player", {
+      method: "POST",
+      body: JSON.stringify({ crossfade: nextVal }),
+    });
+    state.config = res.config;
+    renderPlayer();
+    showToast(nextVal ? "Crossfade enabled" : "Crossfade disabled");
+  } catch (err) {
+    showToast(err.message);
+  }
 });
 
 els.seekSlider.addEventListener("input", () => {
@@ -1232,8 +1317,21 @@ els.modelStatusPill.addEventListener("click", () => {
 });
 els.closeSettingsBtn.addEventListener("click", closeSettingsModal);
 els.cancelSettingsBtn.addEventListener("click", closeSettingsModal);
-els.settingsModal.addEventListener("click", (e) => {
-  if (e.target === els.settingsModal) closeSettingsModal();
+
+els.settingsTabs.addEventListener("click", (e) => {
+  const btn = e.target.closest(".modal-tab[data-settings-tab]");
+  if (!btn) return;
+  setActiveSettingsTab(btn.dataset.settingsTab);
+});
+
+els.lyricSeedsEnabled.addEventListener("change", updateSeedsUiState);
+els.lyricSeedsInput.addEventListener("input", updateSeedsUiState);
+els.resetSeedsBtn.addEventListener("click", () => {
+  if (state.defaultLyricSeeds.length > 0) {
+    els.lyricSeedsInput.value = state.defaultLyricSeeds.join("\n");
+    updateSeedsUiState();
+    showToast("Default lyric seeds restored (click Save to apply)");
+  }
 });
 
 document.querySelectorAll(".eye-btn").forEach((btn) => {
@@ -1255,6 +1353,12 @@ els.testAcestepBtn.addEventListener("click", () => runEndpointTest("acestep"));
 
 els.settingsForm.addEventListener("submit", async (e) => {
   e.preventDefault();
+  if (!els.settingsForm.checkValidity()) {
+    setActiveSettingsTab("models");
+    els.settingsForm.reportValidity();
+    return;
+  }
+
   const nextServer = {
     host: els.serverHost.value.trim(),
     port: Number(els.serverPort.value),
@@ -1279,6 +1383,10 @@ els.settingsForm.addEventListener("submit", async (e) => {
           endpointUrl: els.aceEndpoint.value.trim(),
           apiKey: els.aceApiKey.value.trim(),
           modelId: els.aceModelId.value.trim(),
+        },
+        lyricSeeds: {
+          enabled: els.lyricSeedsEnabled.checked,
+          seeds: parseSeedsText(els.lyricSeedsInput.value),
         },
       }),
     });
