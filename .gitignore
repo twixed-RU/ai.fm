@@ -1,0 +1,17 @@
+# Runtime data (contains API keys, track history, and generated audio files)
+data/
+
+# Environment files
+.env
+.env.*
+
+# Node / temporary files
+node_modules/
+*.log
+*.tmp
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

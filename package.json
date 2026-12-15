@@ -1,0 +1,13 @@
+{
+  "name": "ai-fm",
+  "version": "1.0.0",
+  "description": "Personal continuous AI radio powered by ACE-Step 1.5 and an LLM prompt generator",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

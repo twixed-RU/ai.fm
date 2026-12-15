@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI.fm — Continuous AI Radio</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ff4769'/%3E%3Crect x='9' y='13' width='3' height='10' rx='1.5' fill='white'/%3E%3Crect x='14.5' y='8' width='3' height='15' rx='1.5' fill='white'/%3E%3Crect x='20' y='11' width='3' height='12' rx='1.5' fill='white'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-main">
+        <div class="brand">
+          <div class="brand-logo" aria-hidden="true">
+            <span class="eq-bar"></span>
+            <span class="eq-bar"></span>
+            <span class="eq-bar"></span>
+          </div>
+          <span class="brand-name">AI.fm</span>
+          <span class="live-badge" id="liveBadge">
+            <span class="live-dot"></span>
+            <span>LIVE STREAM</span>
+          </span>
+        </div>
+
+        <form class="steering-form" id="steeringForm">
+          <div class="steering-input-wrap">
+            <svg class="steering-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+              <path d="M3 5h14M3 10h14M3 15h14" stroke-linecap="round"/>
+              <circle cx="7" cy="5" r="1.7" fill="currentColor"/>
+              <circle cx="13" cy="10" r="1.7" fill="currentColor"/>
+              <circle cx="8" cy="15" r="1.7" fill="currentColor"/>
+            </svg>
+            <input
+              type="text"
+              id="steeringInput"
+              class="steering-input"
+              placeholder="Steer the stream (e.g. Latino, post-punk, warm analog bass)..."
+              autocomplete="off"
+            />
+            <button
+              type="button"
+              id="persistentToggle"
+              class="persistent-pill active"
+              title="Toggle persistent steering vs. one-shot direction for the next track"
+            >
+              PERSISTENT
+            </button>
+          </div>
+          <button type="submit" class="btn-queue" id="queueNextBtn">
+            <svg class="btn-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+              <path d="M10 2l1.6 4.4L16 8l-4.4 1.6L10 14l-1.6-4.4L4 8l4.4-1.6L10 2z"/>
+              <path d="M15.5 12.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2z" opacity="0.85"/>
+            </svg>
+            <span>Queue Next</span>
+          </button>
+        </form>
+
+        <div class="topbar-actions">
+          <button type="button" class="status-pill" id="modelStatusPill" title="Live model and buffer status">
+            <svg class="status-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M3 14l4.5-4.5 3.5 3.5L17 7" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M13 7h4v4" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span id="modelStatusText">MODEL ALIGNED</span>
+          </button>
+          <button type="button" class="icon-btn" id="openSettingsBtn" title="Model Configuration" aria-label="Model Configuration">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+            </svg>
+          </button>
+          <button type="button" class="icon-btn active" id="toggleSidebarBtn" title="Toggle Song Info" aria-label="Toggle Song Info">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+              <rect x="2.75" y="3.5" width="14.5" height="13" rx="2.2"/>
+              <path d="M12.25 3.5v13"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="ideas-bar">
+        <span class="ideas-label">IDEAS:</span>
+        <div class="ideas-list" id="ideasList"></div>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <div class="workspace">
+      <main class="stream-pane">
+        <div class="stream-header">
+          <div>
+            <h1 class="stream-title">Continuous Stream</h1>
+            <p class="stream-subtitle">Tracks generate automatically in sequence. Rate any track to steer the model.</p>
+          </div>
+          <div class="filter-tabs" role="tablist">
+            <button type="button" class="filter-tab active" data-filter="all" role="tab" aria-selected="true">All Tracks</button>
+            <button type="button" class="filter-tab" data-filter="liked" role="tab" aria-selected="false">Liked</button>
+          </div>
+        </div>
+
+        <div class="error-banner hidden" id="errorBanner">
+          <div class="error-banner-text" id="errorBannerText"></div>
+          <div class="error-banner-actions">
+            <button type="button" class="btn-subtle" id="errorSettingsBtn">Open Settings</button>
+            <button type="button" class="btn-subtle" id="errorRetryBtn">Retry</button>
+          </div>
+        </div>
+
+        <div id="streamContent" class="stream-content"></div>
+      </main>
+
+      <!-- Right Sidebar: Song Info -->
+      <aside class="info-drawer" id="infoDrawer">
+        <div class="info-drawer-header">
+          <span class="section-label">SONG INFO</span>
+          <button type="button" class="close-btn" id="closeSidebarBtn" aria-label="Close Song Info">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M5 5l10 10M15 5L5 15" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+        <div class="info-drawer-body" id="infoDrawerBody">
+          <div class="info-empty">Select a track or start the live stream to inspect generation parameters, tempo, key, and lyrics.</div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Bottom Player Bar -->
+    <footer class="player-bar">
+      <div class="player-left">
+        <div class="player-eq-box" id="playerEqBox" aria-hidden="true">
+          <span class="eq-bar"></span>
+          <span class="eq-bar"></span>
+          <span class="eq-bar"></span>
+        </div>
+        <div class="player-meta">
+          <div class="player-title" id="playerTitle">Not playing</div>
+          <div class="player-steering" id="playerSteering">Press play to start your AI.fm stream</div>
+        </div>
+      </div>
+
+      <div class="player-center">
+        <div class="transport-controls">
+          <button type="button" class="transport-btn" id="prevBtn" title="Previous track" aria-label="Previous track">
+            <svg viewBox="0 0 20 20" fill="currentColor">
+              <rect x="4" y="4.5" width="2" height="11" rx="0.8"/>
+              <path d="M15.2 5.2a.8.8 0 0 1 1.2.7v8.2a.8.8 0 0 1-1.2.7l-7.2-4.1a.8.8 0 0 1 0-1.4l7.2-4.1z"/>
+            </svg>
+          </button>
+          <button type="button" class="play-circle-btn" id="playPauseBtn" title="Play / Pause (Space)" aria-label="Play or Pause">
+            <svg class="icon-play" viewBox="0 0 20 20" fill="currentColor">
+              <path d="M6.4 4.5a1 1 0 0 1 1.5-.86l8.4 5.5a1 1 0 0 1 0 1.72l-8.4 5.5A1 1 0 0 1 6.4 15.5v-11z"/>
+            </svg>
+            <svg class="icon-pause hidden" viewBox="0 0 20 20" fill="currentColor">
+              <rect x="5.5" y="4.5" width="3.2" height="11" rx="1"/>
+              <rect x="11.3" y="4.5" width="3.2" height="11" rx="1"/>
+            </svg>
+            <span class="btn-spinner hidden" id="playSpinner"></span>
+          </button>
+          <button type="button" class="transport-btn" id="nextBtn" title="Next track (N)" aria-label="Next track">
+            <svg viewBox="0 0 20 20" fill="currentColor">
+              <rect x="14" y="4.5" width="2" height="11" rx="0.8"/>
+              <path d="M4.8 5.2a.8.8 0 0 0-1.2.7v8.2a.8.8 0 0 0 1.2.7l7.2-4.1a.8.8 0 0 0 0-1.4L4.8 5.2z"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="scrubber-row">
+          <span class="time-label" id="currentTimeLabel">0:00</span>
+          <input type="range" id="seekSlider" class="range-slider" min="0" max="100" value="0" step="0.1" aria-label="Seek audio position" />
+          <span class="time-label" id="totalTimeLabel">0:00</span>
+        </div>
+      </div>
+
+      <div class="player-right">
+        <button type="button" class="direction-btn" id="playerLikeBtn" title="Like current track (L)">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+            <path d="M6.5 9.2V16H4a1 1 0 0 1-1-1v-4.8a1 1 0 0 1 1-1h2.5zm0 0l2.8-5.4a1.5 1.5 0 0 1 2.7.9V8h3.3a1.5 1.5 0 0 1 1.47 1.8l-1 4.8A1.8 1.8 0 0 1 14 16H6.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>Right direction</span>
+        </button>
+        <button type="button" class="thumb-circle-btn" id="playerDislikeBtn" title="Steer away from current track" aria-label="Dislike current track">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+            <path d="M13.5 10.8V4H16a1 1 0 0 1 1 1v4.8a1 1 0 0 1-1 1h-2.5zm0 0l-2.8 5.4a1.5 1.5 0 0 1-2.7-.9V12H4.7a1.5 1.5 0 0 1-1.47-1.8l1-4.8A1.8 1.8 0 0 1 6 4h7.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+        <div class="volume-control">
+          <button type="button" class="mute-btn" id="muteBtn" title="Mute / Unmute" aria-label="Mute or unmute">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+              <path d="M3.5 8.2h2.8L10 5v10l-3.7-3.2H3.5a.8.8 0 0 1-.8-.8V9a.8.8 0 0 1 .8-.8z" stroke-linejoin="round"/>
+              <path class="vol-waves" d="M13 7.5a3.5 3.5 0 0 1 0 5M15.3 5.5a6.3 6.3 0 0 1 0 9" stroke-linecap="round"/>
+            </svg>
+          </button>
+          <input type="range" id="volumeSlider" class="range-slider volume-slider" min="0" max="1" step="0.01" value="0.85" aria-label="Volume" />
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Model Configuration Modal -->
+  <div class="modal-backdrop hidden" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="settingsModalTitle">Model Configuration</h2>
+          <p class="modal-subtitle">Configure endpoints, API keys, and model IDs for prompt generation and audio synthesis.</p>
+        </div>
+        <button type="button" class="close-btn" id="closeSettingsBtn" aria-label="Close modal">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M5 5l10 10M15 5L5 15" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+
+      <form id="settingsForm" class="modal-body">
+        <!-- Prompt Generator Section -->
+        <section class="config-section">
+          <div class="config-section-header">
+            <span class="config-section-title">PROMPT GENERATOR</span>
+            <button type="button" class="btn-test" id="testPromptBtn">Test Connection</button>
+          </div>
+
+          <div class="field">
+            <label for="pgEndpoint">Endpoint URL</label>
+            <input type="url" id="pgEndpoint" placeholder="http://127.0.0.1:11434/v1/chat/completions" required />
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="pgApiKey">API Key</label>
+              <div class="password-wrap">
+                <input type="password" id="pgApiKey" placeholder="sk-..." autocomplete="off" />
+                <button type="button" class="eye-btn" data-toggle-target="pgApiKey" aria-label="Toggle API key visibility">
+                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+                    <path d="M2.2 10s2.8-5 7.8-5 7.8 5 7.8 5-2.8 5-7.8 5-7.8-5-7.8-5z"/>
+                    <circle cx="10" cy="10" r="2.2"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+            <div class="field">
+              <label for="pgModelId">Model ID</label>
+              <input type="text" id="pgModelId" placeholder="gpt-4o-mini" required />
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Thinking Level</label>
+            <div class="segmented-control" id="pgThinkingGroup" role="radiogroup" aria-label="Thinking Level">
+              <button type="button" class="seg-btn active" data-thinking="none" aria-checked="true">None</button>
+              <button type="button" class="seg-btn" data-thinking="low" aria-checked="false">Low</button>
+              <button type="button" class="seg-btn" data-thinking="medium" aria-checked="false">Medium</button>
+              <button type="button" class="seg-btn" data-thinking="high" aria-checked="false">High</button>
+            </div>
+          </div>
+
+          <div class="test-result hidden" id="pgTestResult"></div>
+        </section>
+
+        <!-- ACE-Step Audio Model Section -->
+        <section class="config-section">
+          <div class="config-section-header">
+            <span class="config-section-title">ACESTEP AUDIO MODEL</span>
+            <button type="button" class="btn-test" id="testAcestepBtn">Test Connection</button>
+          </div>
+
+          <div class="field">
+            <label for="aceEndpoint">Endpoint URL</label>
+            <input type="url" id="aceEndpoint" placeholder="http://127.0.0.1:8888/v1/audio/run" required />
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="aceApiKey">API Key</label>
+              <div class="password-wrap">
+                <input type="password" id="aceApiKey" placeholder="sk-unsloth-..." autocomplete="off" />
+                <button type="button" class="eye-btn" data-toggle-target="aceApiKey" aria-label="Toggle API key visibility">
+                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+                    <path d="M2.2 10s2.8-5 7.8-5 7.8 5 7.8 5-2.8 5-7.8 5-7.8-5-7.8-5z"/>
+                    <circle cx="10" cy="10" r="2.2"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+            <div class="field">
+              <label for="aceModelId">Model ID</label>
+              <input type="text" id="aceModelId" placeholder="audio-cpp/audio.cpp-gguf/ACE-Step1.5-GGUF" required />
+            </div>
+          </div>
+
+          <div class="test-result hidden" id="aceTestResult"></div>
+        </section>
+
+        <!-- Server Bind Configuration Section -->
+        <section class="config-section">
+          <div class="config-section-header">
+            <span class="config-section-title">SERVER LISTEN ADDRESS</span>
+            <span class="config-hint" id="activeServerHint"></span>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="serverHost">Host</label>
+              <input type="text" id="serverHost" placeholder="127.0.0.1 or 0.0.0.0" required />
+            </div>
+            <div class="field">
+              <label for="serverPort">Port</label>
+              <input type="number" id="serverPort" min="1" max="65535" placeholder="3737" required />
+            </div>
+          </div>
+          <div class="field-note">Saved to <code>data/config.json</code>. Applies on next server restart (or override with <code>--host</code> / <code>--port</code>).</div>
+        </section>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-cancel" id="cancelSettingsBtn">Cancel</button>
+          <button type="submit" class="btn-save" id="saveSettingsBtn">Save Configuration</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Subtle toast notifications -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
