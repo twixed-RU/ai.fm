@@ -24,7 +24,7 @@ decks.forEach((d) => {
 });
 let activeDeckIdx = 0;
 let crossfading = false;
-let crossfadeRaf = null;
+let crossfadeTimer = null;
 let autoAdvanceTriggeredFor = null;
 let elapsedTimerInterval = null;
 
@@ -162,9 +162,9 @@ function effectiveVolume() {
 // ---------------- Audio Engine ----------------
 
 function cancelCrossfade() {
-  if (crossfadeRaf) {
-    cancelAnimationFrame(crossfadeRaf);
-    crossfadeRaf = null;
+  if (crossfadeTimer) {
+    clearInterval(crossfadeTimer);
+    crossfadeTimer = null;
   }
   crossfading = false;
   const inactive = decks[1 - activeDeckIdx];
@@ -183,10 +183,13 @@ function loadAndPlayTrack(track, { crossfade = false } = {}) {
     const outgoing = activeDeck();
     const incomingIdx = 1 - activeDeckIdx;
     const incoming = decks[incomingIdx];
+    const targetVol = effectiveVolume();
+    const isHidden = Boolean(document.hidden);
 
     incoming.src = src;
     incoming.currentTime = 0;
-    incoming.volume = 0;
+    // Never start at hard 0 when hidden so background timer throttling never produces silence
+    incoming.volume = isHidden ? targetVol * 0.35 : 0;
     activeDeckIdx = incomingIdx;
     state.activeTrackIdLoaded = track.id;
 
@@ -195,29 +198,35 @@ function loadAndPlayTrack(track, { crossfade = false } = {}) {
       .then(() => {
         state.isPlaying = true;
         crossfading = true;
-        const durationMs = 2400;
-        const start = performance.now();
-        const targetVol = effectiveVolume();
+        const durationMs = isHidden ? 1200 : 2400;
+        const start = Date.now();
 
-        const step = (now) => {
-          const p = Math.min(1, (now - start) / durationMs);
-          incoming.volume = p * targetVol;
-          outgoing.volume = (1 - p) * targetVol;
-          if (p < 1) {
-            crossfadeRaf = requestAnimationFrame(step);
-          } else {
+        const step = () => {
+          const vol = effectiveVolume();
+          const p = Math.min(1, (Date.now() - start) / durationMs);
+          incoming.volume = Math.max(0, Math.min(1, p * vol));
+          outgoing.volume = Math.max(0, Math.min(1, (1 - p) * vol));
+          if (p >= 1) {
+            clearInterval(crossfadeTimer);
+            crossfadeTimer = null;
             outgoing.pause();
             outgoing.currentTime = 0;
+            outgoing.volume = vol;
+            incoming.volume = vol;
             crossfading = false;
-            crossfadeRaf = null;
           }
         };
-        crossfadeRaf = requestAnimationFrame(step);
+
+        // Use setInterval (never requestAnimationFrame, which browsers freeze in background windows!)
+        crossfadeTimer = setInterval(step, 50);
+        step();
         renderPlayer();
         renderStream();
       })
       .catch((err) => {
         console.warn("Playback blocked:", err);
+        crossfading = false;
+        incoming.volume = effectiveVolume();
         state.isPlaying = false;
         renderPlayer();
       });
@@ -250,6 +259,15 @@ function loadAndPlayTrack(track, { crossfade = false } = {}) {
 function bindDeckEvents(deck, idx) {
   deck.addEventListener("timeupdate", () => {
     if (idx !== activeDeckIdx) return;
+
+    // Safety guard: an active non-crossfading deck must never stay stuck at volume 0
+    if (!crossfading) {
+      const targetVol = effectiveVolume();
+      if (Math.abs(deck.volume - targetVol) > 0.01) {
+        deck.volume = targetVol;
+      }
+    }
+
     const current = deck.currentTime || 0;
     const dur = Number.isFinite(deck.duration) && deck.duration > 0 ? deck.duration : getCurrentTrack()?.duration || 0;
 
@@ -538,11 +556,14 @@ function renderTrackCard(track, { isNowPlaying = false, isUpNext = false } = {})
          <path d="M6.4 4.5a1 1 0 0 1 1.5-.86l8.4 5.5a1 1 0 0 1 0 1.72l-8.4 5.5A1 1 0 0 1 6.4 15.5v-11z"/>
        </svg>`;
 
-  const tagHtml = isUpNext
-    ? `<span class="mini-tag up-next-tag">UP NEXT READY</span>`
-    : track.isInstrumental
-    ? ""
-    : `<span class="mini-tag">VOCAL</span>`;
+  const tags = [];
+  if (isUpNext) {
+    tags.push(`<span class="mini-tag up-next-tag">UP NEXT READY</span>`);
+  }
+  if (track.isInstrumental) {
+    tags.push(`<span class="mini-tag">INSTRUMENTAL</span>`);
+  }
+  const tagHtml = tags.join("");
 
   return `
     <div class="${classes.join(" ")}" data-track-id="${escapeHtml(track.id)}">
