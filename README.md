@@ -30,31 +30,46 @@ While the current track plays, AI.fm automatically composes the next set of musi
 npm start
 ```
 
-By default, AI.fm listens on `http://127.0.0.1:3737`.
+By default, AI.fm listens on `http://127.0.0.1:3737` and automatically launches a standalone, chromeless app window (no address bar, tabs, or toolbars) using your default system browser — closing the window automatically stops the server.
 
-1. Open the app in your browser and click the **Settings (gear)** button.
+To run server-only without opening a window:
+
+```bash
+npm start -- --headless
+# or: AIFM_HEADLESS=1 npm start
+```
+
+1. In the app window, click the **Settings (gear)** button.
 2. Enter your **Prompt Generator** and **ACE-Step Audio Model** endpoints, model IDs, and API keys (if required).
 3. Click **Test Connection** on both sections, then **Save Configuration**.
 4. Click **Start Live Stream** (or enter a steering prompt and hit **Queue Next**).
 
-## Configuring Host & Port
+## Configuring
 
-Listen address precedence (highest to lowest):
+CLI flags take precedence over environment variables, which take precedence over persisted settings in `data/config.json`.
 
-1. **CLI flags**:
-   ```bash
-   node server.js --host 0.0.0.0 --port 3737
-   # or:
-   npm start -- --host 0.0.0.0 --port 8080
-   ```
-2. **Environment variables**:
-   ```bash
-   AIFM_HOST=0.0.0.0 AIFM_PORT=3737 npm start
-   ```
-3. **Persisted settings**: **Server Listen Address** in the Settings modal (saved in `data/config.json`).
-4. **Defaults**: `127.0.0.1:3737` (auto-increments if no explicit port was set and the default port is busy).
+### CLI Arguments
 
-Run `node server.js --help` for full CLI usage.
+- `--host <addr>` — Interface or IP address to bind to (default: `127.0.0.1`).
+- `--port <num>` — Port to listen on (default: `3737`).
+- `--headless` — Start the server only without opening a browser app window.
+- `--browser <name>` — Override the default system browser used for the app window (e.g. `firefox`, `chromium`).
+- `--help` — Show CLI help and exit.
+
+```bash
+node server.js --host 0.0.0.0 --port 8080 --headless
+```
+
+### Environment Variables
+
+- `AIFM_HOST` — Interface or IP address to bind to.
+- `AIFM_PORT` — Port to listen on.
+- `AIFM_HEADLESS` — Set to `1` or `true` to disable auto-opening the browser window.
+- `AIFM_BROWSER` — Override the default system browser used for the app window.
+
+```bash
+AIFM_HOST=0.0.0.0 AIFM_PORT=8080 AIFM_HEADLESS=1 npm start
+```
 
 ## Keyboard Shortcuts
 
@@ -72,6 +87,7 @@ AI.fm/
 ├── server.js               # Node HTTP server, REST API, SSE stream, Range audio streaming
 ├── package.json            # Zero dependencies, ESM entry point
 ├── lib/
+│   ├── appWindow.js        # Cross-platform chromeless browser window launcher & lifecycle manager
 │   ├── httpClient.js       # Pure node:http/https client with unlimited timeout for synthesis
 │   ├── store.js            # Atomic JSON persistence & RIFF/WAVE duration parser
 │   ├── promptGenerator.js  # OpenAI-compatible DJ prompt generator with gradual morphing
@@ -80,7 +96,8 @@ AI.fm/
 └── public/
     ├── index.html          # Main UI & Model Configuration modal
     ├── styles.css          # Dark theme styling (pure CSS, system fonts)
-    └── app.js              # Vanilla ES module UI & dual-deck crossfade audio player
+    ├── app.js              # Vanilla ES module UI & dual-deck crossfade audio player
+    └── manifest.json       # Standalone web app manifest
 ```
 
 ## Data & Privacy

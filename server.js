@@ -5,9 +5,10 @@ import { Store } from "./lib/store.js";
 import { RadioEngine } from "./lib/radioEngine.js";
 import { testPromptGenerator } from "./lib/promptGenerator.js";
 import { testAcestep } from "./lib/acestepClient.js";
+import { canOpenWindow, launchAppWindow } from "./lib/appWindow.js";
 
 function parseCliArgs(argv) {
-  const args = {};
+  const args = { headless: false, browser: "" };
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i];
     if (token === "--help" || token === "-h") {
@@ -15,21 +16,31 @@ function parseCliArgs(argv) {
 AI.fm — Personal Continuous AI Radio
 
 Usage:
-  node server.js [--host <addr>] [--port <num>]
-  npm start -- --host 0.0.0.0 --port 3737
+  node server.js [--host <addr>] [--port <num>] [--headless] [--browser <name>]
+  npm start -- --headless
 
 Options:
-  -H, --host <addr>   Interface/IP to bind to (default: config.json or 127.0.0.1)
-  -p, --port <num>    Port to listen on (default: config.json or 3737)
-  -h, --help          Show this help
+  -H, --host <addr>     Interface/IP to bind to (default: config.json or 127.0.0.1)
+  -p, --port <num>      Port to listen on (default: config.json or 3737)
+      --headless        Start server only without opening a browser app window
+      --browser <name>  Override default system browser (e.g. firefox, chromium)
+  -h, --help            Show this help
 
 Environment variables:
-  AIFM_HOST           Interface/IP to bind to
-  AIFM_PORT           Port to listen on
+  AIFM_HOST             Interface/IP to bind to
+  AIFM_PORT             Port to listen on
+  AIFM_HEADLESS=1       Disable auto-opening the browser window
+  AIFM_BROWSER          Override default system browser
 
 Precedence: CLI flags > Environment variables > data/config.json > Defaults
 `);
       process.exit(0);
+    } else if (token === "--headless") {
+      args.headless = true;
+    } else if ((token === "--browser" || token === "-b") && argv[i + 1]) {
+      args.browser = argv[++i];
+    } else if (token.startsWith("--browser=")) {
+      args.browser = token.slice("--browser=".length);
     } else if ((token === "--host" || token === "-H") && argv[i + 1]) {
       args.host = argv[++i];
     } else if (token.startsWith("--host=")) {
@@ -60,8 +71,43 @@ const MIME_TYPES = {
   ".ogg": "audio/ogg",
 };
 
+const IS_HEADLESS = Boolean(
+  cli.headless ||
+    process.env.AIFM_HEADLESS === "1" ||
+    String(process.env.AIFM_HEADLESS || "").toLowerCase() === "true"
+);
+const BROWSER_OVERRIDE = String(cli.browser || process.env.AIFM_BROWSER || "").trim();
+
+let appWindowHandle = null;
+let watchdogArmed = false;
+let hasSeenAppClient = false;
+let disconnectTimer = null;
+let isShuttingDown = false;
+
 const store = new Store();
-const engine = new RadioEngine(store);
+const engine = new RadioEngine(store, {
+  onClientsChanged(count) {
+    if (count > 0) {
+      hasSeenAppClient = true;
+      if (disconnectTimer) {
+        clearTimeout(disconnectTimer);
+        disconnectTimer = null;
+      }
+      return;
+    }
+
+    if (watchdogArmed && hasSeenAppClient && !isShuttingDown) {
+      // Allow a brief grace window for page reloads (F5) before shutting down
+      disconnectTimer = setTimeout(() => {
+        if (engine.sseClients.size === 0 && !isShuttingDown) {
+          console.log("\n  AI.fm window closed — shutting down server.\n");
+          shutdown();
+        }
+      }, 3000);
+      disconnectTimer.unref?.();
+    }
+  },
+});
 
 const savedServerCfg = store.getConfig().server;
 const HOST = String(cli.host || process.env.AIFM_HOST || savedServerCfg.host || "127.0.0.1").trim();
@@ -391,12 +437,36 @@ server.on("error", (err) => {
 });
 
 server.on("listening", () => {
+  const displayHost = HOST === "0.0.0.0" || HOST === "::" ? "127.0.0.1" : HOST;
+  const openUrl = `http://${displayHost}:${activePort}`;
   console.log(`\n  AI.fm is live at http://${HOST}:${activePort}\n`);
+
+  if (!IS_HEADLESS && canOpenWindow()) {
+    appWindowHandle = launchAppWindow(openUrl, {
+      browser: BROWSER_OVERRIDE,
+      onWindowClosed() {
+        if (!isShuttingDown) {
+          console.log("\n  AI.fm window closed — shutting down server.\n");
+          shutdown();
+        }
+      },
+      onFallbackWatchdog() {
+        watchdogArmed = true;
+      },
+    });
+  }
 });
 
 server.listen(activePort, HOST);
 
 function shutdown() {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+  if (disconnectTimer) {
+    clearTimeout(disconnectTimer);
+    disconnectTimer = null;
+  }
+  appWindowHandle?.close();
   engine.close();
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 2000).unref();

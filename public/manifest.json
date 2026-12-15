@@ -1,0 +1,9 @@
+{
+  "name": "AI.fm",
+  "short_name": "AI.fm",
+  "description": "Personal continuous AI radio powered by ACE-Step 1.5",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0e0d12",
+  "theme_color": "#0e0d12"
+}
