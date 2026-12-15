@@ -335,6 +335,13 @@ async function handleApi(req, res, url) {
     return;
   }
 
+  // Manually refresh IDEAS chips via the Prompt Generator LLM
+  if (method === "POST" && pathname === "/api/ideas/refresh") {
+    const ideas = await engine.refreshIdeas({ manual: true });
+    sendJson(res, 200, { ok: true, ideas, state: engine.getSnapshot() });
+    return;
+  }
+
   // Start continuous stream
   if (method === "POST" && pathname === "/api/radio/start") {
     const track = await engine.startStream();

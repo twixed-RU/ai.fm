@@ -14,6 +14,8 @@ const state = {
   muted: false,
   activeTrackIdLoaded: null,
   sidebarOpen: true,
+  lastServerSteeringPrompt: null,
+  steeringDirty: false,
 };
 
 // Dual audio decks for seamless crossfade between auto-advancing tracks
@@ -42,11 +44,13 @@ const els = {
   toggleSidebarBtn: $("toggleSidebarBtn"),
   closeSidebarBtn: $("closeSidebarBtn"),
   ideasList: $("ideasList"),
+  refreshIdeasBtn: $("refreshIdeasBtn"),
   errorBanner: $("errorBanner"),
   errorBannerText: $("errorBannerText"),
   errorSettingsBtn: $("errorSettingsBtn"),
   errorRetryBtn: $("errorRetryBtn"),
   streamContent: $("streamContent"),
+  drawerResizer: $("drawerResizer"),
   infoDrawer: $("infoDrawer"),
   infoDrawerBody: $("infoDrawerBody"),
   playerEqBox: $("playerEqBox"),
@@ -71,6 +75,7 @@ const els = {
   pgApiKey: $("pgApiKey"),
   pgModelId: $("pgModelId"),
   pgThinkingGroup: $("pgThinkingGroup"),
+  pgAutoRefreshIdeas: $("pgAutoRefreshIdeas"),
   pgTestResult: $("pgTestResult"),
   testPromptBtn: $("testPromptBtn"),
   aceEndpoint: $("aceEndpoint"),
@@ -442,6 +447,8 @@ async function rateTrack(trackId, targetRating) {
 async function queueNextFromSteering() {
   const prompt = els.steeringInput.value.trim();
   const persistent = state.config?.steering?.persistent ?? true;
+  state.steeringDirty = false;
+  state.lastServerSteeringPrompt = prompt;
   try {
     const res = await api("/api/radio/queue-next", {
       method: "POST",
@@ -486,6 +493,8 @@ function toggleIdeaChip(idea) {
 
   const nextPrompt = current.join(", ");
   els.steeringInput.value = nextPrompt;
+  state.steeringDirty = false;
+  state.lastServerSteeringPrompt = nextPrompt;
   renderIdeas();
 
   // Save steering prompt quietly without forcing regeneration until user clicks Queue Next
@@ -623,8 +632,17 @@ function renderGeneratingCard() {
 
 function renderHeader() {
   const steering = state.config?.steering;
-  if (steering && document.activeElement !== els.steeringInput) {
-    els.steeringInput.value = steering.prompt || "";
+  if (steering) {
+    const serverPrompt = steering.prompt || "";
+    if (state.lastServerSteeringPrompt === null) {
+      els.steeringInput.value = serverPrompt;
+      state.lastServerSteeringPrompt = serverPrompt;
+    } else if (serverPrompt !== state.lastServerSteeringPrompt) {
+      state.lastServerSteeringPrompt = serverPrompt;
+      if (!state.steeringDirty && document.activeElement !== els.steeringInput) {
+        els.steeringInput.value = serverPrompt;
+      }
+    }
   }
 
   const persistent = steering?.persistent ?? true;
@@ -676,6 +694,10 @@ function renderIdeas() {
       return `<button type="button" class="idea-chip ${isActive ? "active" : ""}" data-idea="${escapeHtml(idea)}">${escapeHtml(idea)}</button>`;
     })
     .join("");
+
+  const isRefreshing = Boolean(state.radio?.refreshingIdeas);
+  els.refreshIdeasBtn.classList.toggle("spinning", isRefreshing);
+  els.refreshIdeasBtn.disabled = isRefreshing;
 }
 
 function renderStream() {
@@ -774,6 +796,7 @@ function renderStream() {
 
 function renderInfoDrawer() {
   els.infoDrawer.classList.toggle("collapsed", !state.sidebarOpen);
+  els.drawerResizer?.classList.toggle("hidden", !state.sidebarOpen);
   els.toggleSidebarBtn.classList.toggle("active", state.sidebarOpen);
 
   const track = getTrackById(state.selectedTrackId) || getCurrentTrack() || getNextTrack();
@@ -985,6 +1008,7 @@ function openSettingsModal() {
   els.pgApiKey.value = pg.apiKey || "";
   els.pgModelId.value = pg.modelId || "";
   setSelectedThinkingLevel(pg.thinkingLevel || "none");
+  els.pgAutoRefreshIdeas.checked = pg.autoRefreshIdeas !== false;
 
   els.aceEndpoint.value = ace.endpointUrl || "";
   els.aceApiKey.value = ace.apiKey || "";
@@ -1050,7 +1074,19 @@ els.steeringForm.addEventListener("submit", (e) => {
 });
 
 els.steeringInput.addEventListener("input", () => {
+  state.steeringDirty = true;
   renderIdeas();
+});
+
+els.steeringInput.addEventListener("blur", () => {
+  if (!state.steeringDirty) return;
+  const prompt = els.steeringInput.value.trim();
+  state.steeringDirty = false;
+  state.lastServerSteeringPrompt = prompt;
+  api("/api/steering", {
+    method: "POST",
+    body: JSON.stringify({ prompt }),
+  }).catch(() => {});
 });
 
 els.persistentToggle.addEventListener("click", togglePersistent);
@@ -1059,6 +1095,20 @@ els.ideasList.addEventListener("click", (e) => {
   const chip = e.target.closest(".idea-chip");
   if (!chip) return;
   toggleIdeaChip(chip.dataset.idea);
+});
+
+els.refreshIdeasBtn.addEventListener("click", async () => {
+  if (els.refreshIdeasBtn.disabled) return;
+  els.refreshIdeasBtn.classList.add("spinning");
+  els.refreshIdeasBtn.disabled = true;
+  try {
+    const res = await api("/api/ideas/refresh", { method: "POST" });
+    if (res.state) applySnapshot(res.state);
+  } catch (err) {
+    showToast(`Could not refresh ideas: ${err.message}`);
+    els.refreshIdeasBtn.classList.remove("spinning");
+    els.refreshIdeasBtn.disabled = false;
+  }
 });
 
 document.querySelectorAll(".filter-tab").forEach((tab) => {
@@ -1218,6 +1268,7 @@ els.settingsForm.addEventListener("submit", async (e) => {
           apiKey: els.pgApiKey.value.trim(),
           modelId: els.pgModelId.value.trim(),
           thinkingLevel: getSelectedThinkingLevel(),
+          autoRefreshIdeas: els.pgAutoRefreshIdeas.checked,
         },
         acestep: {
           endpointUrl: els.aceEndpoint.value.trim(),
@@ -1260,6 +1311,73 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
+// ---------------- Drawer Resize ----------------
+
+const DEFAULT_DRAWER_WIDTH = 344;
+const MIN_DRAWER_WIDTH = 280;
+const MAX_DRAWER_WIDTH = 640;
+
+function clampDrawerWidth(px) {
+  const dynamicMax = Math.max(MIN_DRAWER_WIDTH, Math.min(MAX_DRAWER_WIDTH, Math.floor(window.innerWidth * 0.6)));
+  return Math.max(MIN_DRAWER_WIDTH, Math.min(dynamicMax, Math.round(px)));
+}
+
+function applyDrawerWidth(px, { persist = false } = {}) {
+  const clamped = clampDrawerWidth(px);
+  document.documentElement.style.setProperty("--drawer-width", `${clamped}px`);
+  if (persist) {
+    localStorage.setItem("aifm_drawer_width", String(clamped));
+  }
+  return clamped;
+}
+
+function initDrawerResizer() {
+  const saved = Number(localStorage.getItem("aifm_drawer_width"));
+  if (Number.isFinite(saved) && saved >= MIN_DRAWER_WIDTH) {
+    applyDrawerWidth(saved);
+  }
+
+  let isDragging = false;
+  let lastWidth = Number.isFinite(saved) && saved >= MIN_DRAWER_WIDTH ? saved : DEFAULT_DRAWER_WIDTH;
+
+  els.drawerResizer.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || !state.sidebarOpen) return;
+    isDragging = true;
+    els.drawerResizer.setPointerCapture(e.pointerId);
+    els.drawerResizer.classList.add("dragging");
+    document.body.classList.add("resizing-drawer");
+    e.preventDefault();
+  });
+
+  els.drawerResizer.addEventListener("pointermove", (e) => {
+    if (!isDragging) return;
+    const rawWidth = window.innerWidth - e.clientX;
+    lastWidth = applyDrawerWidth(rawWidth);
+  });
+
+  const endDrag = (e) => {
+    if (!isDragging) return;
+    isDragging = false;
+    if (e && els.drawerResizer.hasPointerCapture(e.pointerId)) {
+      els.drawerResizer.releasePointerCapture(e.pointerId);
+    }
+    els.drawerResizer.classList.remove("dragging");
+    document.body.classList.remove("resizing-drawer");
+    applyDrawerWidth(lastWidth, { persist: true });
+  };
+
+  els.drawerResizer.addEventListener("pointerup", endDrag);
+  els.drawerResizer.addEventListener("pointercancel", endDrag);
+
+  els.drawerResizer.addEventListener("dblclick", () => {
+    lastWidth = applyDrawerWidth(DEFAULT_DRAWER_WIDTH, { persist: true });
+  });
+
+  window.addEventListener("resize", () => {
+    applyDrawerWidth(lastWidth);
+  });
+}
+
 // ---------------- Boot & SSE ----------------
 
 function connectEvents() {
@@ -1277,6 +1395,7 @@ function connectEvents() {
 }
 
 async function init() {
+  initDrawerResizer();
   setSliderFill(els.volumeSlider, state.volume);
   try {
     const snapshot = await api("/api/state");

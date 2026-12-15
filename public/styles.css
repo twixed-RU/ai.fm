@@ -391,6 +391,40 @@ button {
   color: var(--text-primary);
 }
 
+.ideas-refresh-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: all 0.14s ease;
+}
+
+.ideas-refresh-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.ideas-refresh-btn:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: var(--bg-pill);
+  border-color: var(--border-subtle);
+}
+
+.ideas-refresh-btn.spinning svg {
+  animation: spin 0.9s linear infinite;
+}
+
+.ideas-refresh-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
 /* Workspace Split */
 .workspace {
   display: flex;
@@ -815,9 +849,44 @@ button {
   to { transform: rotate(360deg); }
 }
 
+/* Drawer Resize Handle */
+.drawer-resizer {
+  width: 7px;
+  margin-left: -3px;
+  margin-right: -4px;
+  cursor: col-resize;
+  position: relative;
+  z-index: 15;
+  flex-shrink: 0;
+  touch-action: none;
+}
+
+.drawer-resizer::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 2px;
+  background: transparent;
+  transition: background 0.14s ease;
+}
+
+.drawer-resizer:hover::after,
+.drawer-resizer.dragging::after {
+  background: var(--accent);
+}
+
+body.resizing-drawer {
+  cursor: col-resize !important;
+  user-select: none;
+}
+
 /* Right Song Info Drawer */
 .info-drawer {
-  width: 344px;
+  width: var(--drawer-width, 344px);
+  min-width: 280px;
+  max-width: min(640px, 60vw);
   flex-shrink: 0;
   background: var(--bg-elevated);
   border-left: 1px solid var(--border-subtle);
@@ -1585,6 +1654,29 @@ button {
   color: var(--text-primary);
 }
 
+.checkbox-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+  margin-top: 2px;
+}
+
+.checkbox-field:hover {
+  color: var(--text-primary);
+}
+
+.checkbox-field input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+  cursor: pointer;
+  margin: 0;
+}
+
 .password-wrap {
   position: relative;
   display: flex;
@@ -1701,6 +1793,9 @@ button {
 }
 
 @media (max-width: 1024px) {
+  .drawer-resizer {
+    display: none;
+  }
   .info-drawer {
     position: fixed;
     top: 0;

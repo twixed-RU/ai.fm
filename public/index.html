@@ -86,6 +86,12 @@
       <div class="ideas-bar">
         <span class="ideas-label">IDEAS:</span>
         <div class="ideas-list" id="ideasList"></div>
+        <button type="button" class="ideas-refresh-btn" id="refreshIdeasBtn" title="Generate fresh steering ideas" aria-label="Generate fresh steering ideas">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M16.2 10a6.2 6.2 0 1 1-1.6-4.1"/>
+            <path d="M16.2 3.8v3.1h-3.1"/>
+          </svg>
+        </button>
       </div>
     </header>
 
@@ -113,6 +119,16 @@
 
         <div id="streamContent" class="stream-content"></div>
       </main>
+
+      <!-- Resize handle for Song Info drawer -->
+      <div
+        class="drawer-resizer"
+        id="drawerResizer"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize Song Info panel"
+        title="Drag to resize (double-click to reset)"
+      ></div>
 
       <!-- Right Sidebar: Song Info -->
       <aside class="info-drawer" id="infoDrawer">
@@ -258,6 +274,11 @@
               <button type="button" class="seg-btn" data-thinking="high" aria-checked="false">High</button>
             </div>
           </div>
+
+          <label class="checkbox-field" for="pgAutoRefreshIdeas">
+            <input type="checkbox" id="pgAutoRefreshIdeas" />
+            <span>Auto-refresh steering ideas while idle</span>
+          </label>
 
           <div class="test-result hidden" id="pgTestResult"></div>
         </section>
