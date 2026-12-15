@@ -1,14 +1,15 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
-import { Store } from "./lib/store.js";
+import { fileURLToPath } from "node:url";
+import { Store, resolveDataDir } from "./lib/store.js";
 import { RadioEngine } from "./lib/radioEngine.js";
 import { testPromptGenerator } from "./lib/promptGenerator.js";
 import { testAcestep } from "./lib/acestepClient.js";
 import { canOpenWindow, launchAppWindow } from "./lib/appWindow.js";
 
 function parseCliArgs(argv) {
-  const args = { headless: false, browser: "" };
+  const args = { headless: false, browser: "", data: "" };
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i];
     if (token === "--help" || token === "-h") {
@@ -16,12 +17,13 @@ function parseCliArgs(argv) {
 AI.fm — Personal Continuous AI Radio
 
 Usage:
-  node server.js [--host <addr>] [--port <num>] [--headless] [--browser <name>]
+  node server.js [--host <addr>] [--port <num>] [--data <dir>] [--headless] [--browser <name>]
   npm start -- --headless
 
 Options:
   -H, --host <addr>     Interface/IP to bind to (default: config.json or 127.0.0.1)
   -p, --port <num>      Port to listen on (default: config.json or 3737)
+  -d, --data <dir>      Data directory for config, tracks, and audio (default: ~/.ai.fm)
       --headless        Start server only without opening a browser app window
       --browser <name>  Override default system browser (e.g. firefox, chromium)
   -h, --help            Show this help
@@ -29,14 +31,19 @@ Options:
 Environment variables:
   AIFM_HOST             Interface/IP to bind to
   AIFM_PORT             Port to listen on
+  AIFM_DATA             Data directory path (default: ~/.ai.fm)
   AIFM_HEADLESS=1       Disable auto-opening the browser window
   AIFM_BROWSER          Override default system browser
 
-Precedence: CLI flags > Environment variables > data/config.json > Defaults
+Precedence: CLI flags > Environment variables > <data>/config.json > Defaults
 `);
       process.exit(0);
     } else if (token === "--headless") {
       args.headless = true;
+    } else if ((token === "--data" || token === "-d") && argv[i + 1]) {
+      args.data = argv[++i];
+    } else if (token.startsWith("--data=")) {
+      args.data = token.slice("--data=".length);
     } else if ((token === "--browser" || token === "-b") && argv[i + 1]) {
       args.browser = argv[++i];
     } else if (token.startsWith("--browser=")) {
@@ -55,7 +62,9 @@ Precedence: CLI flags > Environment variables > data/config.json > Defaults
 }
 
 const cli = parseCliArgs(process.argv.slice(2));
-const PUBLIC_DIR = path.resolve(process.cwd(), "public");
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PUBLIC_DIR = path.resolve(__dirname, "public");
+const DATA_DIR = resolveDataDir(cli.data || process.env.AIFM_DATA);
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -84,7 +93,7 @@ let hasSeenAppClient = false;
 let disconnectTimer = null;
 let isShuttingDown = false;
 
-const store = new Store();
+const store = new Store(DATA_DIR);
 const engine = new RadioEngine(store, {
   onClientsChanged(count) {
     if (count > 0) {
@@ -281,7 +290,7 @@ async function handleApi(req, res, url) {
   if (method === "GET" && pathname === "/api/state") {
     sendJson(res, 200, {
       ...engine.getSnapshot(),
-      activeServer: { host: HOST, port: activePort },
+      activeServer: { host: HOST, port: activePort, dataDir: DATA_DIR },
     });
     return;
   }
@@ -446,10 +455,12 @@ server.on("error", (err) => {
 server.on("listening", () => {
   const displayHost = HOST === "0.0.0.0" || HOST === "::" ? "127.0.0.1" : HOST;
   const openUrl = `http://${displayHost}:${activePort}`;
-  console.log(`\n  AI.fm is live at http://${HOST}:${activePort}\n`);
+  console.log(`\n  AI.fm is live at http://${HOST}:${activePort}`);
+  console.log(`  Data directory: ${DATA_DIR}\n`);
 
   if (!IS_HEADLESS && canOpenWindow()) {
     appWindowHandle = launchAppWindow(openUrl, {
+      dataDir: DATA_DIR,
       browser: BROWSER_OVERRIDE,
       onWindowClosed() {
         if (!isShuttingDown) {

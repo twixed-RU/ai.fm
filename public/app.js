@@ -86,6 +86,7 @@ const els = {
   serverHost: $("serverHost"),
   serverPort: $("serverPort"),
   activeServerHint: $("activeServerHint"),
+  configPathNote: $("configPathNote"),
   toastContainer: $("toastContainer"),
 };
 
@@ -1019,6 +1020,10 @@ function openSettingsModal() {
   els.activeServerHint.textContent = state.activeServer
     ? `Active: ${state.activeServer.host}:${state.activeServer.port}`
     : "";
+  if (els.configPathNote && state.activeServer?.dataDir) {
+    const sep = state.activeServer.dataDir.includes("\\") ? "\\" : "/";
+    els.configPathNote.textContent = `${state.activeServer.dataDir}${sep}config.json`;
+  }
 
   els.pgTestResult.classList.add("hidden");
   els.aceTestResult.classList.add("hidden");

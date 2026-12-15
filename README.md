@@ -46,29 +46,31 @@ npm start -- --headless
 
 ## Configuring
 
-CLI flags take precedence over environment variables, which take precedence over persisted settings in `data/config.json`.
+CLI flags take precedence over environment variables, which take precedence over persisted settings in `config.json`.
 
 ### CLI Arguments
 
 - `--host <addr>` — Interface or IP address to bind to (default: `127.0.0.1`).
 - `--port <num>` — Port to listen on (default: `3737`).
+- `--data <dir>` — Directory for config, track history, audio clips, and browser profile (default: `~/.ai.fm` on Linux/macOS, `%USERPROFILE%\.ai.fm` on Windows).
 - `--headless` — Start the server only without opening a browser app window.
 - `--browser <name>` — Override the default system browser used for the app window (e.g. `firefox`, `chromium`).
 - `--help` — Show CLI help and exit.
 
 ```bash
-node server.js --host 0.0.0.0 --port 8080 --headless
+node server.js --host 0.0.0.0 --port 8080 --data ~/.ai.fm --headless
 ```
 
 ### Environment Variables
 
 - `AIFM_HOST` — Interface or IP address to bind to.
 - `AIFM_PORT` — Port to listen on.
+- `AIFM_DATA` — Data directory path (default: `~/.ai.fm`).
 - `AIFM_HEADLESS` — Set to `1` or `true` to disable auto-opening the browser window.
 - `AIFM_BROWSER` — Override the default system browser used for the app window.
 
 ```bash
-AIFM_HOST=0.0.0.0 AIFM_PORT=8080 AIFM_HEADLESS=1 npm start
+AIFM_HOST=0.0.0.0 AIFM_PORT=8080 AIFM_DATA=~/.ai.fm AIFM_HEADLESS=1 npm start
 ```
 
 ## Keyboard Shortcuts
@@ -102,9 +104,10 @@ AI.fm/
 
 ## Data & Privacy
 
-All runtime state is stored locally in `data/` (gitignored):
-- `data/config.json` — model endpoints, API keys, steering settings, and server host/port
-- `data/tracks.json` — track metadata, prompts, lyrics, and ratings
-- `data/audio/` — generated audio clips (`.wav`)
+All runtime state is stored locally in `~/.ai.fm` (`%USERPROFILE%\.ai.fm` on Windows), or the path set via `--data` / `AIFM_DATA`:
+- `config.json` — model endpoints, API keys, steering settings, and server host/port
+- `tracks.json` — track metadata, prompts, lyrics, and ratings
+- `audio/` — generated audio clips (`.wav`)
+- `app-profile/` — isolated browser profile for the chromeless app window
 
 No telemetry, no CDNs, and no outbound network requests beyond the two model endpoints you configure.
