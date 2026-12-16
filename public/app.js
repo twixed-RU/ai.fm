@@ -46,6 +46,7 @@ const els = {
   closeSidebarBtn: $("closeSidebarBtn"),
   ideasList: $("ideasList"),
   refreshIdeasBtn: $("refreshIdeasBtn"),
+  allowInstrumentalToggle: $("allowInstrumentalToggle"),
   errorBanner: $("errorBanner"),
   errorBannerText: $("errorBannerText"),
   errorSettingsBtn: $("errorSettingsBtn"),
@@ -57,6 +58,7 @@ const els = {
   playerEqBox: $("playerEqBox"),
   playerTitle: $("playerTitle"),
   playerSteering: $("playerSteering"),
+  repeatBtn: $("repeatBtn"),
   prevBtn: $("prevBtn"),
   playPauseBtn: $("playPauseBtn"),
   playSpinner: $("playSpinner"),
@@ -128,12 +130,17 @@ function getDateGroupLabel(timestamp) {
   return `EARLIER SESSION · ${formatted}`;
 }
 
-function showToast(msg) {
-  const el = document.createElement("div");
-  el.className = "toast";
+function showToast(msg, { key = null } = {}) {
+  let el = key ? els.toastContainer.querySelector(`.toast[data-toast-key="${key}"]`) : null;
+  if (!el) {
+    el = document.createElement("div");
+    el.className = "toast";
+    if (key) el.dataset.toastKey = key;
+    els.toastContainer.appendChild(el);
+  }
   el.textContent = msg;
-  els.toastContainer.appendChild(el);
-  setTimeout(() => el.remove(), 3000);
+  if (el._timer) clearTimeout(el._timer);
+  el._timer = setTimeout(() => el.remove(), 2600);
 }
 
 async function api(path, options = {}) {
@@ -171,6 +178,27 @@ function setSliderFill(input, ratio) {
 
 function isCrossfadeEnabled() {
   return state.config?.player?.crossfade !== false;
+}
+
+function getCrossfadeSeconds() {
+  const raw = Math.round(Number(state.config?.player?.crossfadeSeconds ?? 3));
+  return Number.isFinite(raw) ? Math.max(1, Math.min(10, raw)) : 3;
+}
+
+function isRepeatEnabled() {
+  return Boolean(state.config?.player?.repeat);
+}
+
+function hasImmediateNextTrack() {
+  const currentId = state.radio?.currentTrackId;
+  if (currentId) {
+    const playedNewestFirst = state.tracks
+      .filter((t) => t.status === "played")
+      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    const idx = playedNewestFirst.findIndex((t) => t.id === currentId);
+    if (idx > 0) return true;
+  }
+  return Boolean(state.radio?.nextTrackId);
 }
 
 function effectiveVolume() {
@@ -216,7 +244,7 @@ function loadAndPlayTrack(track, { crossfade = false } = {}) {
       .then(() => {
         state.isPlaying = true;
         crossfading = true;
-        const durationMs = isHidden ? 1200 : 2400;
+        const durationMs = getCrossfadeSeconds() * 1000;
         const start = Date.now();
 
         const step = () => {
@@ -299,16 +327,18 @@ function bindDeckEvents(deck, idx) {
       }
     }
 
-    // Trigger smooth crossfade ~2.6s before end if crossfade is enabled and next track is buffered
+    // Trigger smooth crossfade before end if crossfade is enabled, repeat is off, and a next track is ready
     const currentTrackId = state.radio?.currentTrackId;
+    const fadeSec = getCrossfadeSeconds();
     if (
+      !isRepeatEnabled() &&
       isCrossfadeEnabled() &&
       state.isPlaying &&
       !state.isAdvancing &&
       !crossfading &&
-      dur > 10 &&
-      dur - current <= 2.6 &&
-      state.radio?.nextTrackId &&
+      dur > fadeSec + 4 &&
+      dur - current <= fadeSec + 0.2 &&
+      hasImmediateNextTrack() &&
       autoAdvanceTriggeredFor !== currentTrackId
     ) {
       autoAdvanceTriggeredFor = currentTrackId;
@@ -318,6 +348,17 @@ function bindDeckEvents(deck, idx) {
 
   deck.addEventListener("ended", () => {
     if (idx !== activeDeckIdx) return;
+    if (isRepeatEnabled()) {
+      autoAdvanceTriggeredFor = null;
+      deck.currentTime = 0;
+      deck.volume = effectiveVolume();
+      deck.play().catch((err) => {
+        console.warn("Repeat playback blocked:", err);
+        state.isPlaying = false;
+        renderPlayer();
+      });
+      return;
+    }
     if (!state.isAdvancing && autoAdvanceTriggeredFor !== state.radio?.currentTrackId) {
       autoAdvanceTriggeredFor = state.radio?.currentTrackId;
       advanceTrack({ crossfade: false });
@@ -380,6 +421,17 @@ async function startOrTogglePlayback() {
   api("/api/radio/start", { method: "POST" }).catch(() => {});
 }
 
+function scrollTrackIntoView(trackId) {
+  if (!trackId) return;
+  requestAnimationFrame(() => {
+    const escaped = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(trackId) : trackId.replace(/"/g, '\\"');
+    const card = els.streamContent.querySelector(`.track-card[data-track-id="${escaped}"]`);
+    if (card) {
+      card.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+    }
+  });
+}
+
 async function advanceTrack({ crossfade = false } = {}) {
   if (state.isAdvancing) return;
   const prevCurrentId = state.radio?.currentTrackId;
@@ -390,8 +442,12 @@ async function advanceTrack({ crossfade = false } = {}) {
     const res = await api("/api/radio/next", { method: "POST" });
     applySnapshot(res.state);
     if (res.track) {
-      if (!crossfade || wasFollowingLive) {
+      const shouldFocus = !crossfade || wasFollowingLive;
+      if (shouldFocus) {
         state.selectedTrackId = res.track.id;
+        renderStream();
+        renderInfoDrawer();
+        scrollTrackIntoView(res.track.id);
       }
       loadAndPlayTrack(res.track, { crossfade });
     }
@@ -404,12 +460,15 @@ async function advanceTrack({ crossfade = false } = {}) {
   }
 }
 
-async function playSpecificTrack(trackId) {
+async function playSpecificTrack(trackId, { scrollIntoView = false } = {}) {
   try {
     const res = await api(`/api/radio/play/${encodeURIComponent(trackId)}`, { method: "POST" });
     applySnapshot(res.state);
     if (res.track) {
       state.selectedTrackId = res.track.id;
+      renderStream();
+      renderInfoDrawer();
+      if (scrollIntoView) scrollTrackIntoView(res.track.id);
       loadAndPlayTrack(res.track, { crossfade: false });
     }
   } catch (err) {
@@ -428,7 +487,7 @@ function playPreviousTrack() {
     .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   const idx = played.findIndex((t) => t.id === state.radio?.currentTrackId);
   if (idx !== -1 && idx + 1 < played.length) {
-    playSpecificTrack(played[idx + 1].id);
+    playSpecificTrack(played[idx + 1].id, { scrollIntoView: true });
   } else {
     deck.currentTime = 0;
   }
@@ -679,6 +738,10 @@ function renderHeader() {
   const persistent = steering?.persistent ?? true;
   els.persistentToggle.classList.toggle("active", persistent);
   els.persistentToggle.textContent = persistent ? "PERSISTENT" : "ONE-SHOT";
+
+  if (els.allowInstrumentalToggle) {
+    els.allowInstrumentalToggle.checked = steering?.allowInstrumental !== false;
+  }
 
   els.liveBadge.classList.toggle("streaming", state.isPlaying);
 
@@ -975,10 +1038,16 @@ function renderPlayer() {
     setSliderFill(els.seekSlider, 0);
   }
 
+  const repeatOn = isRepeatEnabled();
+  els.repeatBtn.classList.toggle("active", repeatOn);
+  els.repeatBtn.setAttribute("aria-pressed", String(repeatOn));
+  els.repeatBtn.title = repeatOn ? "Repeat track: ON (R)" : "Repeat track: OFF (R)";
+
   const crossfadeOn = isCrossfadeEnabled();
+  const crossfadeSec = getCrossfadeSeconds();
   els.crossfadeBtn.classList.toggle("active", crossfadeOn);
   els.crossfadeBtn.setAttribute("aria-pressed", String(crossfadeOn));
-  els.crossfadeBtn.title = crossfadeOn ? "Crossfade: ON (click to disable)" : "Crossfade: OFF (click to enable)";
+  els.crossfadeBtn.title = crossfadeOn ? `Crossfade: ON (${crossfadeSec}s)` : `Crossfade: OFF (${crossfadeSec}s)`;
 
   els.volumeSlider.value = String(state.muted ? 0 : state.volume);
   setSliderFill(els.volumeSlider, state.muted ? 0 : state.volume);
@@ -1186,6 +1255,21 @@ els.refreshIdeasBtn.addEventListener("click", async () => {
   }
 });
 
+els.allowInstrumentalToggle.addEventListener("change", async () => {
+  const allowInstrumental = els.allowInstrumentalToggle.checked;
+  try {
+    const res = await api("/api/steering", {
+      method: "POST",
+      body: JSON.stringify({ allowInstrumental }),
+    });
+    state.config = res.config;
+    showToast(allowInstrumental ? "Instrumental tracks allowed" : "Vocals only — instrumental tracks disabled");
+  } catch (err) {
+    els.allowInstrumentalToggle.checked = !allowInstrumental;
+    showToast(err.message);
+  }
+});
+
 document.querySelectorAll(".filter-tab").forEach((tab) => {
   tab.addEventListener("click", () => {
     state.filter = tab.dataset.filter;
@@ -1232,6 +1316,22 @@ els.streamContent.addEventListener("click", (e) => {
   renderInfoDrawer();
 });
 
+async function toggleRepeat() {
+  const nextVal = !isRepeatEnabled();
+  try {
+    const res = await api("/api/player", {
+      method: "POST",
+      body: JSON.stringify({ repeat: nextVal }),
+    });
+    state.config = res.config;
+    renderPlayer();
+    showToast(nextVal ? "Repeat track enabled" : "Repeat track disabled");
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
+els.repeatBtn.addEventListener("click", toggleRepeat);
 els.playPauseBtn.addEventListener("click", startOrTogglePlayback);
 els.nextBtn.addEventListener("click", () => advanceTrack({ crossfade: false }));
 els.prevBtn.addEventListener("click", playPreviousTrack);
@@ -1255,11 +1355,43 @@ els.crossfadeBtn.addEventListener("click", async () => {
     });
     state.config = res.config;
     renderPlayer();
-    showToast(nextVal ? "Crossfade enabled" : "Crossfade disabled");
+    showToast(
+      nextVal ? `Crossfade enabled (${getCrossfadeSeconds()}s)` : "Crossfade disabled",
+      { key: "crossfade" }
+    );
   } catch (err) {
     showToast(err.message);
   }
 });
+
+let crossfadeSaveTimer = null;
+els.crossfadeBtn.addEventListener(
+  "wheel",
+  (e) => {
+    e.preventDefault();
+    if (!e.deltaY) return;
+    const step = e.deltaY < 0 ? 1 : -1;
+    const current = getCrossfadeSeconds();
+    const nextSec = Math.max(1, Math.min(10, current + step));
+    if (nextSec === current) return;
+
+    if (!state.config) state.config = {};
+    if (!state.config.player) state.config.player = { crossfade: true, crossfadeSeconds: 3, repeat: false };
+    state.config.player.crossfadeSeconds = nextSec;
+    renderPlayer();
+    showToast(`Crossfade duration: ${nextSec}s`, { key: "crossfade" });
+
+    if (crossfadeSaveTimer) clearTimeout(crossfadeSaveTimer);
+    crossfadeSaveTimer = setTimeout(() => {
+      crossfadeSaveTimer = null;
+      api("/api/player", {
+        method: "POST",
+        body: JSON.stringify({ crossfadeSeconds: nextSec }),
+      }).catch((err) => showToast(err.message));
+    }, 220);
+  },
+  { passive: false }
+);
 
 els.seekSlider.addEventListener("input", () => {
   state.isSeeking = true;
@@ -1421,6 +1553,8 @@ document.addEventListener("keydown", (e) => {
     playPreviousTrack();
   } else if (e.key === "l" || e.key === "L") {
     if (state.radio?.currentTrackId) rateTrack(state.radio.currentTrackId, "liked");
+  } else if (e.key === "r" || e.key === "R") {
+    toggleRepeat();
   }
 });
 

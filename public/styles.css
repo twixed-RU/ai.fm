@@ -345,14 +345,48 @@ button {
 .ideas-bar {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 14px;
   padding: 0 24px 10px;
+}
+
+.ideas-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
   overflow-x: auto;
   scrollbar-width: none;
 }
 
-.ideas-bar::-webkit-scrollbar {
+.ideas-bar-left::-webkit-scrollbar {
   display: none;
+}
+
+.ideas-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.ideas-toggle:hover {
+  color: var(--text-primary);
+}
+
+.ideas-toggle input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  accent-color: var(--accent);
+  cursor: pointer;
+  margin: 0;
 }
 
 .ideas-label {
@@ -1289,6 +1323,29 @@ body.resizing-drawer {
 .transport-btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;
+}
+
+.repeat-btn {
+  position: relative;
+  border-radius: 7px;
+  transition: color 0.14s ease, background 0.14s ease;
+}
+
+.repeat-btn.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.repeat-btn.active::after {
+  content: "";
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--accent);
 }
 
 .play-circle-btn {

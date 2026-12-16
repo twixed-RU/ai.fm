@@ -81,6 +81,7 @@ AIFM_HOST=0.0.0.0 AIFM_PORT=8080 AIFM_DATA=~/.ai.fm AIFM_HEADLESS=1 npm start
 | `N` | Next track |
 | `P` | Previous track (or restart current if > 4s in) |
 | `L` | Like current track |
+| `R` | Toggle repeat current track |
 
 ## Project Structure
 
