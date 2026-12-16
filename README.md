@@ -13,7 +13,7 @@ While the current track plays, AI.fm automatically composes the next set of musi
 - **Gradual DJ-Style Morphing**: Retains ~70–80% of the previous track's sonic DNA (keeping BPM and key compatible) and mutates 1–2 elements per track so long sessions evolve smoothly without jarring genre jumps — pivoting only when you steer somewhere new or dislike a track.
 - **Steerable Taste Memory**:
   - Enter steering prompts in **PERSISTENT** (station anchor) or **ONE-SHOT** mode, or mix tags with the clickable **IDEAS** chips.
-  - Rate tracks (`👍` / `👎`) to pull future generations toward or away from specific vibes. Disliking the currently playing track immediately refreshes the buffered `UP NEXT` track.
+  - Rate tracks (`👍` / `👎`) to pull future generations toward or away from specific vibes. Disliking the currently playing track immediately skips to the next track and steers future generations away from it.
 - **Vocals, Instrumentals & Organic Length**: The prompt generator chooses track duration organically and mixes vocal and instrumental tracks naturally unless you explicitly specify one.
 - **Song Info & Library**: Inspect BPM, key, length, copyable generation prompt, lyrics/arrangement notes, filter by **Liked**, replay past sessions in-place, and download `.wav` files.
 - **Built-in Configuration & Connection Testing**: Configure endpoints, API keys, model IDs, LLM thinking level (`None` / `Low` / `Medium` / `High`), and listen address directly in the UI with inline **Test Connection** buttons.

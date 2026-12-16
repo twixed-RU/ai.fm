@@ -507,14 +507,16 @@ async function rateTrack(trackId, targetRating) {
     if (idx !== -1) state.tracks[idx] = res.track;
     renderAll();
 
+    const isCurrent = trackId === state.radio?.currentTrackId;
     if (nextRating === "liked") {
       showToast(`Liked "${track.title}" — steering future tracks toward this vibe`);
     } else if (nextRating === "disliked") {
-      showToast(
-        trackId === state.radio?.currentTrackId
-          ? `Steering away — refreshing upcoming track`
-          : `Noted — steering away from "${track.title}"`
-      );
+      if (isCurrent) {
+        showToast(`Disliked "${track.title}" — skipping to next track`);
+        advanceTrack({ crossfade: false });
+      } else {
+        showToast(`Noted — steering away from "${track.title}"`);
+      }
     }
   } catch (err) {
     showToast(err.message);
