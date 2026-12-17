@@ -841,6 +841,12 @@ button {
   border-color: var(--red-border);
 }
 
+.thumb-btn.delete-btn:hover {
+  color: var(--red);
+  background: var(--red-soft);
+  border-color: var(--red-border);
+}
+
 /* Empty Welcome State */
 .empty-stream {
   padding: 44px 28px;

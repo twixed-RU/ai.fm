@@ -633,6 +633,15 @@ function thumbSvg(up) {
   </svg>`;
 }
 
+function trashSvg() {
+  return `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3.5 5.5h13"/>
+    <path d="M8 5.5V4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.5"/>
+    <path d="M5.2 5.5l.8 10.1a1.5 1.5 0 0 0 1.5 1.4h5a1.5 1.5 0 0 0 1.5-1.4l.8-10.1"/>
+    <path d="M8.3 9v4.8M11.7 9v4.8"/>
+  </svg>`;
+}
+
 function renderTrackCard(track, { isNowPlaying = false, isUpNext = false } = {}) {
   const isSelected = track.id === state.selectedTrackId;
   const classes = ["track-card"];
@@ -686,6 +695,9 @@ function renderTrackCard(track, { isNowPlaying = false, isUpNext = false } = {})
           </button>
           <button type="button" class="thumb-btn ${track.rating === "disliked" ? "disliked" : ""}" data-action="dislike" title="Steer away" aria-label="Dislike">
             ${thumbSvg(false)}
+          </button>
+          <button type="button" class="thumb-btn delete-btn" data-action="delete" title="Delete track" aria-label="Delete track">
+            ${trashSvg()}
           </button>
         </div>
       </div>
@@ -1299,6 +1311,11 @@ els.streamContent.addEventListener("click", (e) => {
   if (action === "dislike") {
     e.stopPropagation();
     rateTrack(trackId, "disliked");
+    return;
+  }
+  if (action === "delete") {
+    e.stopPropagation();
+    deleteTrack(trackId);
     return;
   }
   if (action === "play-toggle") {
